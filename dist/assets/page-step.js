@@ -164,11 +164,19 @@
     $("#runBtn").disabled = true;
     $("#resultArea").innerHTML = '<div class="loading on"><div class="spinner"></div>' +
       "<h4>STEP CHECK</h4><p>正在拟合每个 run，并计算检查结果…</p></div>";
-    var p = (!S.dataset || S.datasetSource !== s.source || s.source === "demo")
-      ? APP.ensureDataset(s) : Promise.resolve(S.dataset);
+    var reloading = !S.dataset || S.datasetSource !== s.source || s.source === "demo";
+    var p = reloading ? APP.ensureDataset(s) : Promise.resolve(S.dataset);
     Promise.resolve(p).then(function (ds) {
       if (my !== token) return;
       S.datasetSource = s.source;
+      if (reloading) {
+        var dc = ds.manifest && ds.manifest.defaultCheck;
+        if (dc && dc.length === 2) {
+          s.checkStart = dc[0]; s.checkEnd = dc[1];
+          s.checkStartDate = APP.dateOfRun(dc[0]); s.checkEndDate = APP.dateOfRun(dc[1]);
+          APP.applyToForm(s);
+        }
+      }
       try { APP.filterCheckRuns(ds, s.checkStart, s.checkEnd); } catch (e) {
         $("#resultArea").innerHTML = '<div class="anomaly-empty">' + APP.esc(e.message) + "</div>";
         return;
