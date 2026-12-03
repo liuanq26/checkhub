@@ -12,13 +12,40 @@
     $("#result").innerHTML = APP.reportHTML(ds);
   }
 
+  function hubCommand(ds, s) {
+    var date = "";
+    var dates = ds && ds.manifest && ds.manifest.dates;
+    if (dates && dates[String(s.checkStart)]) date = dates[String(s.checkStart)];
+    if (!date && s.checkStartDate) date = s.checkStartDate;
+    var pkg = null;
+    if (s.packages) {
+      if (s.packages.calib && !s.packages.noise) pkg = "oldcal";
+      else if (!s.packages.calib && s.packages.noise) pkg = "noise";
+    }
+    var parts = ["checkhub", "run"];
+    if (pkg) parts.push("--pkg", pkg);
+    parts.push("--date", date || "YYMMDD",
+               "--m", String(s.m), "--n", String(s.n),
+               "--minruns", String(s.minRuns), "--band", String(s.minBand));
+    return parts.join(" ");
+  }
+
+  function updateHubCmd(ds, s) {
+    var el = $("#hubCmd");
+    if (!el) return;
+    el.value = hubCommand(ds, s);
+  }
+
   function updateChrome(ds, s) {
     APP.setBadge(s.source === "demo" ? "演示数据" : "JSON · " + ds.runs.length + " runs", s.source !== "demo");
     var note;
     if (s.source === "demo") note = "<b>演示数据</b>：oldcal + noise；94208 故意注入异常。";
     else note = "<b>" + APP.esc(s.source === "disk" ? (s.load || "data") + " · JSON" : "导入的 JSON") + "</b>：" +
-      ds.runs.length + " 个 run，检查 " + ds.checkRuns.length + " 个。";
+      ds.runs.length + " 个 run，检查 " + ds.checkRuns.length + " 个。" +
+      (ds.params ? "　参数 m=" + ds.params.m + " n=" + ds.params.n +
+        " min_runs=" + ds.params.minRuns + " band=" + ds.params.minRelBand : "");
     $("#datasetNote").innerHTML = note;
+    updateHubCmd(ds, s);
   }
 
   function setLoading(text) {
@@ -57,6 +84,14 @@
 
   function bind() {
     $("#runBtn").onclick = run;
+    var copyBtn = $("#hubCmdBtn");
+    if (copyBtn) copyBtn.onclick = function () {
+      var el = $("#hubCmd");
+      if (!el) return;
+      el.select();
+      try { document.execCommand("copy"); APP.toast("已复制，贴到 lxlogin 执行"); }
+      catch (e) { APP.toast("复制失败，请手动选择这行命令"); }
+    };
     var t = APP.debounce(run, 500);
     ["#startRun", "#endRun", "#checkStartRun", "#checkEndRun", "#cfgM", "#cfgN", "#cfgMinRuns", "#cfgBand"].forEach(function (sel) {
       var el = $(sel); if (el) el.addEventListener("change", t);
