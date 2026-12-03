@@ -242,9 +242,11 @@
       var useLast = /EndRun$/.test(pair[0]);
       runEl.addEventListener("input", function () {
         if (runEl.value !== "") dateEl.value = dateOfRun(runEl.value);
+        collect(); persist();
       });
       dateEl.addEventListener("input", function () {
         if (dateEl.value !== "") runEl.value = runOfDate(dateEl.value, useLast);
+        collect(); persist();
       });
     });
   }

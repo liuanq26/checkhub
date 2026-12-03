@@ -183,6 +183,7 @@
         s.checkStartDate = APP.dateOfRun(s.checkStart);
         s.checkEndDate = APP.dateOfRun(s.checkEnd);
         APP.applyToForm(s);
+        APP.persist();
       }
       try { APP.filterCheckRuns(ds, s.checkStart, s.checkEnd); } catch (e) {
         $("#resultArea").innerHTML = '<div class="anomaly-empty">' + APP.esc(e.message) + "</div>";
