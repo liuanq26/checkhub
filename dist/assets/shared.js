@@ -79,6 +79,8 @@
   /* default date<->run map (later overridable with a JSON) */
   var ANCHOR_RUN = 94200, ANCHOR_YMD = "260101";
   var DATE_MAP = {};   /* checkhub: run -> YYMMDD from manifest.dates */
+  var DATE_TO_RUN_FIRST = {};   /* checkhub: YYMMDD -> 该天第一个 run */
+  var DATE_TO_RUN_LAST = {};    /* checkhub: YYMMDD -> 该天最后一个 run */
   var ALGO_DEFAULT = "mean_nsig";
   var ALGORITHMS = [
     { id: "mean_nsig", name: "中心σ（Mean ± nσ）" }
@@ -102,7 +104,12 @@
     if (DATE_MAP && DATE_MAP[key]) return DATE_MAP[key];
     return daysYmd(ymdDays(ANCHOR_YMD) + (parseInt(run, 10) - ANCHOR_RUN));
   }
-  function runOfDate(ymd) { return ANCHOR_RUN + (ymdDays(ymd) - ymdDays(ANCHOR_YMD)); }
+  function runOfDate(ymd, last) {
+    var d = String(ymd).trim();
+    var table = last ? DATE_TO_RUN_LAST : DATE_TO_RUN_FIRST;
+    if (table && table[d]) return table[d];
+    return ANCHOR_RUN + (ymdDays(d) - ymdDays(ANCHOR_YMD));
+  }
 
   function defaults() {
     var c = CORE.defaultConfig();
@@ -232,11 +239,12 @@
     pairs.forEach(function (pair) {
       var runEl = $(pair[0]), dateEl = $(pair[1]);
       if (!runEl || !dateEl) return;
+      var useLast = /EndRun$/.test(pair[0]);
       runEl.addEventListener("input", function () {
         if (runEl.value !== "") dateEl.value = dateOfRun(runEl.value);
       });
       dateEl.addEventListener("input", function () {
-        if (dateEl.value !== "") runEl.value = runOfDate(dateEl.value);
+        if (dateEl.value !== "") runEl.value = runOfDate(dateEl.value, useLast);
       });
     });
   }
@@ -390,7 +398,17 @@
     return fetch(base + "manifest.json", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (manifest) {
-        if (manifest && manifest.dates) DATE_MAP = manifest.dates;
+        if (manifest && manifest.dates) {
+          DATE_MAP = manifest.dates;
+          DATE_TO_RUN_FIRST = {};
+          DATE_TO_RUN_LAST = {};
+          Object.keys(DATE_MAP).forEach(function (r) {
+            var d = DATE_MAP[r];
+            var rn = parseInt(r, 10);
+            if (!(d in DATE_TO_RUN_FIRST) || rn < DATE_TO_RUN_FIRST[d]) DATE_TO_RUN_FIRST[d] = rn;
+            if (!(d in DATE_TO_RUN_LAST) || rn > DATE_TO_RUN_LAST[d]) DATE_TO_RUN_LAST[d] = rn;
+          });
+        }
         var names = Object.keys(manifest.files || {}).map(function (k) { return manifest.files[k]; });
         var list = [];
         var chain = Promise.resolve();
