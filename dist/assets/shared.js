@@ -420,15 +420,34 @@
         return chain.then(function () {
           var ds = ingest([manifest].concat(list.filter(Boolean)), base + " · JSON");
           if (!ds) throw new Error("no run data");
-          /* v2：集群预计算后附带的三个派生文件（没有就跳过） */
+          /* v2：集群预计算后附带的派生文件 + 全量 rundates 反查表（没有就跳过） */
           return Promise.all([
             fetchJsonOpt(base + "plots.json"),
             fetchJsonOpt(base + "params.json"),
-            fetchJsonOpt(base + "results.json")
+            fetchJsonOpt(base + "results.json"),
+            fetchJsonOpt("rundates.json")
           ]).then(function (extra) {
             if (extra[0]) ds.plots = extra[0];
             if (extra[1]) ds.params = extra[1];
             if (extra[2]) ds.results = extra[2];
+            if (extra[3] && extra[3].dates) {
+              ds.rundates = extra[3];
+              var rd = extra[3].dates;
+              var runToDate = {};
+              DATE_TO_RUN_FIRST = {};
+              DATE_TO_RUN_LAST = {};
+              Object.keys(rd).forEach(function (d) {
+                var runs = rd[d];
+                if (!runs || !runs.length) return;
+                DATE_TO_RUN_FIRST[d] = runs[0];
+                DATE_TO_RUN_LAST[d] = runs[runs.length - 1];
+                runs.forEach(function (r) { runToDate[String(r)] = d; });
+              });
+              /* run->date 也补全：加载集 manifest.dates 优先，其余用 rundates 反查 */
+              Object.keys(runToDate).forEach(function (r) {
+                if (!DATE_MAP[r]) DATE_MAP[r] = runToDate[r];
+              });
+            }
             if (ds.missing) toast("清单里有 " + ds.missing + " 个 run 的文件没读到");
             if (state.settings) {
               state.settings.startDate = dateOfRun(state.settings.start);
