@@ -78,7 +78,7 @@
   /* ---------------------------------------------------------------- settings */
   /* default date<->run map (later overridable with a JSON) */
   var ANCHOR_RUN = 94200, ANCHOR_YMD = "260101";
-  var DATE_MAP = {};
+  var DATE_MAP = {};   /* checkhub: run -> YYMMDD from manifest.dates */
   var ALGO_DEFAULT = "mean_nsig";
   var ALGORITHMS = [
     { id: "mean_nsig", name: "中心σ（Mean ± nσ）" }
@@ -101,13 +101,6 @@
     var key = String(parseInt(run, 10));
     if (DATE_MAP && DATE_MAP[key]) return DATE_MAP[key];
     return daysYmd(ymdDays(ANCHOR_YMD) + (parseInt(run, 10) - ANCHOR_RUN));
-  }
-  function refreshDates() {
-    if (typeof document === "undefined") return;
-    [["#startRun","#startDate"],["#endRun","#endDate"],["#checkStartRun","#checkStartDate"],["#checkEndRun","#checkEndDate"]].forEach(function (pair) {
-      var r = $(pair[0]), d = $(pair[1]);
-      if (r && d && r.value !== "") d.value = dateOfRun(r.value);
-    });
   }
   function runOfDate(ymd) { return ANCHOR_RUN + (ymdDays(ymd) - ymdDays(ANCHOR_YMD)); }
 
@@ -320,7 +313,11 @@
     });
     return {
       run: run, source: obj.source || "", reference: obj.reference || null,
-      meta: obj.meta || null, histograms: clean
+      meta: obj.meta || null, histograms: clean,
+      /* v2：集群预计算的结果；有就说明这页只负责画图 */
+      analysis: obj.analysis || null,
+      judgment: obj.judgment || null,
+      advice: obj.advice || null
     };
   }
 
@@ -332,18 +329,6 @@
       else if (obj.run) runObjs.push(obj);
     });
     var manifest = manifests[0] || null;
-    DATE_MAP = (manifest && manifest.dates) ? manifest.dates : {};
-    if (manifest && manifest.runs && manifest.runs.length && typeof document !== "undefined") {
-      var lo = Math.min.apply(null, manifest.runs), hi = Math.max.apply(null, manifest.runs);
-      var sr = parseInt(($("#startRun") || {}).value, 10), er = parseInt(($("#endRun") || {}).value, 10);
-      if (!(sr <= hi && er >= lo)) {
-        if ($("#startRun")) $("#startRun").value = lo;
-        if ($("#endRun")) $("#endRun").value = hi;
-        if ($("#checkStartRun")) $("#checkStartRun").value = lo;
-        if ($("#checkEndRun")) $("#checkEndRun").value = hi;
-      }
-    }
-    if (manifest) refreshDates();
     var byRun = {}, runs = [], missing = 0;
     runObjs.forEach(function (obj) {
       var r = normalizeRun(obj);
@@ -393,12 +378,19 @@
     });
   }
 
+  function fetchJsonOpt(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).catch(function () { return null; });
+  }
+
   function loadDisk(base) {
     base = base || "data";
     if (!/\/$/.test(base)) base += "/";
     return fetch(base + "manifest.json", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (manifest) {
+        if (manifest && manifest.dates) DATE_MAP = manifest.dates;
         var names = Object.keys(manifest.files || {}).map(function (k) { return manifest.files[k]; });
         var list = [];
         var chain = Promise.resolve();
@@ -410,8 +402,25 @@
         return chain.then(function () {
           var ds = ingest([manifest].concat(list.filter(Boolean)), base + " · JSON");
           if (!ds) throw new Error("no run data");
-          if (ds.missing) toast("清单里有 " + ds.missing + " 个 run 的文件没读到");
-          return ds;
+          /* v2：集群预计算后附带的三个派生文件（没有就跳过） */
+          return Promise.all([
+            fetchJsonOpt(base + "plots.json"),
+            fetchJsonOpt(base + "params.json"),
+            fetchJsonOpt(base + "results.json")
+          ]).then(function (extra) {
+            if (extra[0]) ds.plots = extra[0];
+            if (extra[1]) ds.params = extra[1];
+            if (extra[2]) ds.results = extra[2];
+            if (ds.missing) toast("清单里有 " + ds.missing + " 个 run 的文件没读到");
+            if (state.settings) {
+              state.settings.startDate = dateOfRun(state.settings.start);
+              state.settings.endDate = dateOfRun(state.settings.end);
+              state.settings.checkStartDate = dateOfRun(state.settings.checkStart);
+              state.settings.checkEndDate = dateOfRun(state.settings.checkEnd);
+              if (typeof applyToForm === "function") applyToForm(state.settings);
+            }
+            return ds;
+          });
         });
       });
   }
@@ -472,6 +481,27 @@
 
   /* ---------------------------------------------------------------- analysis */
   function analyze(ds, s) {
+    /* v2：manifest.analysis 是集群（tools/analyze2json.py）算好的，
+       网页不再拟合、不再算历史带，只把它拼成页面用的结构。 */
+    var pre = ds && ds.manifest && ds.manifest.analysis;
+    if (pre && pre.bands && pre.config) {
+      var results = {};
+      ds.runs.forEach(function (run) {
+        var x = ds.byRun[run];
+        if (!x || !x.analysis) return;
+        results[run] = { analysis: x.analysis, judgment: x.judgment, advice: x.advice };
+      });
+      state.lastTiming = 0;
+      state.dataset = ds;
+      state.config = pre.config;
+      state.analysis = {
+        results: results,
+        eval: { bands: pre.bands, runs: pre.runs || ds.runs, byRun: pre.byRun || {} },
+        summary: pre.summary || null,
+        precomputed: true
+      };
+      return state.analysis;
+    }
     var cfg = configFrom(s);
     var t0 = (global.performance && performance.now) ? performance.now() : Date.now();
     var res = CORE.analyzeDataset(ds, cfg);
@@ -699,7 +729,6 @@
   }
 
   function setBadge(text, live) {
-    if (state.dataset && state.dataset.manifest && state.dataset.manifest.env === "test" && String(text).indexOf("测试") !== 0) text = "测试 · " + text;
     var b = $("#datasetBadge");
     if (!b) return;
     b.textContent = text;

@@ -31,8 +31,30 @@
     ]
   };
 
+  function figureList(ds) {
+    /* v2：集群给的 plots.json（图定义 + 每点 value/low/high/status）优先；
+       没有就退回页面里写死的 figures（演示数据 / v1 数据）。 */
+    if (ds && ds.plots && ds.plots.figures && ds.plots.figures.length) {
+      return ds.plots.figures.filter(function (f) { return !PKG || f.pkg === PKG; })
+        .map(function (f) {
+          return {
+            title: f.title, unit: f.unit, low: f.yRange[0], high: f.yRange[1],
+            curves: f.series.map(function (s) {
+              return { id: s.id, label: s.label, points: s.points };
+            })
+          };
+        });
+    }
+    return figures[PKG].map(function (def) {
+      return {
+        title: def[0], unit: def[1], low: def[2], high: def[3],
+        curves: def[4].map(function (c) { return { id: c[0], label: c[1], points: null }; })
+      };
+    });
+  }
+
   function packageFigure(def, index, runs, start, end) {
-    var [title, unit, low, high, curves] = def;
+    var title = def.title, unit = def.unit, low = def.low, high = def.high, curves = def.curves;
     var colors = ["#174f74", "#a54420"];
     var x = run => start === end ? 362 : 60 + 604 * (run - start) / (end - start);
     var y = value => 202 - 176 * (value - low) / (high - low);
@@ -49,15 +71,27 @@
     }
     var clip = "plot-clip-" + index;
     curves.forEach(function (curve, k) {
-      var [id, label] = curve;
+      var id = curve.id, label = curve.label;
+      var ptmap = null;
+      if (curve.points && curve.points.length) {
+        ptmap = {};
+        curve.points.forEach(function (p) { ptmap[p.run] = p; });
+      }
       var line = "", marks = "", connected = false;
       runs.forEach(function (run) {
-        var a = APP.resultOf(run).analysis;
-        var v = a.values[id], source = "";
-        if (!Number.isFinite(v) && a.reference) {
-          var key = id === "reso" ? "rms" : id;
-          v = a.reference[key];
-          source = "（缓存 " + key + "）";
+        var v, source = "";
+        if (ptmap) {
+          var pt = ptmap[run];
+          if (!pt || !Number.isFinite(pt.value)) { connected = false; return; }
+          v = pt.value;
+        } else {
+          var a = APP.resultOf(run).analysis;
+          v = a.values[id];
+          if (!Number.isFinite(v) && a.reference) {
+            var key = id === "reso" ? "rms" : id;
+            v = a.reference[key];
+            source = "（缓存 " + key + "）";
+          }
         }
         if (!Number.isFinite(v)) { connected = false; return; }
         count++;
@@ -81,9 +115,10 @@
     APP.resetCharts();
     var start = S.settings.start, end = S.settings.end;
     var runs = ds.runs.filter(run => run >= start && run <= end);
-    var plots = figures[PKG].map((def, i) => packageFigure(def, i, runs, start, end)).join("");
-    var options = figures[PKG].map(function (def) {
-      return '<option value="plot-' + def[4][0][0] + '">' + APP.esc(def[0]) + '</option>';
+    var list = figureList(ds);
+    var plots = list.map((def, i) => packageFigure(def, i, runs, start, end)).join("");
+    var options = list.map(function (def) {
+      return '<option value="plot-' + def.curves[0].id + '">' + APP.esc(def.title) + '</option>';
     }).join("");
     var jump = '<nav class="plot-jumps" aria-label="趋势图快速跳转"><label for="plot-choice">快速跳转</label>' +
       '<select id="plot-choice"><option value="" disabled>选择趋势图</option>' + options + '</select><div class="plot-pages"><button type="button" id="plot-prev">上一张</button>' +
