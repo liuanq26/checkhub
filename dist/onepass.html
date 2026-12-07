@@ -66,17 +66,18 @@
         <button data-source="demo" class="on">内置演示</button>
         <button data-source="files">导入 JSON</button>
       </div>
+      <input id="diskPath" type="text" value="data" title="数据集相对路径：data / data-oldcal / 261101/dataset">
       <div class="loader-line">
-        <button id="loadDiskBtn">读取 data/</button>
+        <button id="loadDiskBtn">读取数据集</button>
         <button id="pickFilesBtn">选择文件…</button>
       </div>
       <input type="file" id="fileInput" accept=".json,application/json" multiple class="hidden">
     </div>
 
     <div class="cp-group">
-      <div class="cp-label">集群重算（把这行命令贴到 lxlogin）</div>
+      <div class="cp-label">提交批次（贴到 lxlogin；创建后需 approve 才真正提交）</div>
       <input id="hubCmd" type="text" readonly>
-      <div class="loader-line"><button id="hubCmdBtn">复制 checkhub 命令</button></div>
+      <div class="loader-line"><button id="hubCmdBtn">复制 batch create 命令</button></div>
     </div>
 
     <button class="run-btn cp-run" id="runBtn">重新检查<small>RUN CHECK</small></button>

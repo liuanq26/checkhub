@@ -13,20 +13,27 @@
   }
 
   function hubCommand(ds, s) {
-    var date = "";
-    var dates = ds && ds.manifest && ds.manifest.dates;
-    if (dates && dates[String(s.checkStart)]) date = dates[String(s.checkStart)];
-    if (!date && s.checkStartDate) date = s.checkStartDate;
     var pkg = null;
     if (s.packages) {
       if (s.packages.calib && !s.packages.noise) pkg = "oldcal";
       else if (!s.packages.calib && s.packages.noise) pkg = "noise";
     }
-    var parts = ["checkhub", "run"];
+    /* 检查区间覆盖到的真实日期（manifest.dates 反查，去重排序） */
+    var dm = (ds && ds.manifest && ds.manifest.dates) || {};
+    var seen = {}, dates = [];
+    (ds.runs || []).forEach(function (r) {
+      if (r >= s.checkStart && r <= s.checkEnd) {
+        var d = dm[String(r)];
+        if (d && !seen[d]) { seen[d] = 1; dates.push(d); }
+      }
+    });
+    if (!dates.length && s.checkStartDate) dates = [String(s.checkStartDate)];
+    var params = { m: s.m, n: s.n, min_runs: s.minRuns, min_rel_band: s.minBand };
+    var parts = ["checkhub", "batch", "create"];
     if (pkg) parts.push("--pkg", pkg);
-    parts.push("--date", date || "YYMMDD",
-               "--m", String(s.m), "--n", String(s.n),
-               "--minruns", String(s.minRuns), "--band", String(s.minBand));
+    parts.push("--dates");
+    (dates.length ? dates : ["YYMMDD"]).forEach(function (d) { parts.push(d); });
+    parts.push("--params", "'" + JSON.stringify(params) + "'");
     return parts.join(" ");
   }
 
@@ -40,10 +47,18 @@
     APP.setBadge(s.source === "demo" ? "演示数据" : "JSON · " + ds.runs.length + " runs", s.source !== "demo");
     var note;
     if (s.source === "demo") note = "<b>演示数据</b>：oldcal + noise；94208 故意注入异常。";
-    else note = "<b>" + APP.esc(s.source === "disk" ? (s.load || "data") + " · JSON" : "导入的 JSON") + "</b>：" +
-      ds.runs.length + " 个 run，检查 " + ds.checkRuns.length + " 个。" +
-      (ds.params ? "　参数 m=" + ds.params.m + " n=" + ds.params.n +
-        " min_runs=" + ds.params.minRuns + " band=" + ds.params.minRelBand : "");
+    else {
+      var src = s.source === "disk" ? (s.load || "data") : "导入的 JSON";
+      var bits = ["<b>" + APP.esc(src) + "</b>",
+        ds.runs.length + " run，检查 " + ds.checkRuns.length + " 个"];
+      if (ds.manifest && ds.manifest.latestDate) bits.push("latest " + ds.manifest.latestDate);
+      if (ds.params) bits.push("m=" + ds.params.m + " n=" + ds.params.n +
+        " min_runs=" + ds.params.minRuns + " band=" + ds.params.minRelBand);
+      if (ds.results && ds.results.summary) bits.push("ok/warn/bad=" +
+        ds.results.summary.ok + "/" + ds.results.summary.warn + "/" + ds.results.summary.bad);
+      if (ds.plots && ds.plots.figures) bits.push(ds.plots.figures.length + " 图");
+      note = bits.join("　·　");
+    }
     $("#datasetNote").innerHTML = note;
     updateHubCmd(ds, s);
   }
@@ -132,13 +147,14 @@
       ev.target.value = "";
     };
     $("#loadDiskBtn").onclick = function () {
-      setLoading("读取 data/manifest.json…");
-      APP.loadDisk("data").then(function (ds) {
-        S.settings.source = "disk"; S.settings.load = "data";
+      var base = ($("#diskPath") && $("#diskPath").value) || "data";
+      setLoading("读取 " + base + "/manifest.json…");
+      APP.loadDisk(base).then(function (ds) {
+        S.settings.source = "disk"; S.settings.load = base;
         APP.persist();
         S.dataset = ds; S.datasetSource = "disk";
         run();
-      }).catch(function (err) { APP.toast("读取 data/ 失败：" + err.message); run(); });
+      }).catch(function (err) { APP.toast("读取 " + base + "/ 失败：" + err.message); run(); });
     };
   }
 

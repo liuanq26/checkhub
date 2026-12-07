@@ -168,6 +168,7 @@
       q.get("pkg").split(",").forEach(function (k) { if (k in s.packages) s.packages[k] = true; });
     }
     if (q.get("load")) { s.source = "disk"; s.load = q.get("load"); }
+    else if (q.get("dataset")) { s.source = "disk"; s.load = q.get("dataset"); }
     else if (q.get("source") === "local") s.source = "local";
     else if (q.get("source") === "demo") s.source = "demo";
     if (q.get("run")) out.run = parseInt(q.get("run"), 10);

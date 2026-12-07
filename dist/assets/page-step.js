@@ -150,8 +150,17 @@
     APP.setBadge(s.source === "demo" ? "演示数据" : "JSON · " + ds.runs.length + " runs", s.source !== "demo");
     var note;
     if (s.source === "demo") note = "<b>演示数据</b>：oldcal + noise；94208 故意注入异常。";
-    else note = "<b>" + APP.esc(s.source === "disk" ? (s.load || "data") + " · JSON" : "导入的 JSON") + "</b>：" +
-      ds.runs.length + " 个 run，检查 " + ds.checkRuns.length + " 个。";
+    else {
+      var src = s.source === "disk" ? (s.load || "data") : "导入的 JSON";
+      var bits = ["<b>" + APP.esc(src) + "</b>",
+        ds.runs.length + " run，检查 " + ds.checkRuns.length + " 个"];
+      if (ds.manifest && ds.manifest.latestDate) bits.push("latest " + ds.manifest.latestDate);
+      if (ds.params) bits.push("m=" + ds.params.m + " n=" + ds.params.n +
+        " min_runs=" + ds.params.minRuns + " band=" + ds.params.minRelBand);
+      if (ds.results && ds.results.summary) bits.push("ok/warn/bad=" +
+        ds.results.summary.ok + "/" + ds.results.summary.warn + "/" + ds.results.summary.bad);
+      note = bits.join("　·　");
+    }
     $("#datasetNote").innerHTML = note;
     $("#backOnepass").href = APP.pageURL("onepass.html");
   }
@@ -239,12 +248,13 @@
       ev.target.value = "";
     };
     $("#loadDiskBtn").onclick = function () {
-      APP.loadDisk("data").then(function (ds) {
-        S.settings.source = "disk"; S.settings.load = "data";
+      var base = ($("#diskPath") && $("#diskPath").value) || "data";
+      APP.loadDisk(base).then(function (ds) {
+        S.settings.source = "disk"; S.settings.load = base;
         APP.persist();
         S.dataset = ds; S.datasetSource = "disk";
         run();
-      }).catch(function (err) { APP.toast("读取 data/ 失败：" + err.message); });
+      }).catch(function (err) { APP.toast("读取 " + base + "/ 失败：" + err.message); });
     };
   }
 
