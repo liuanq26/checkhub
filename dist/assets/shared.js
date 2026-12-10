@@ -135,7 +135,7 @@
       var raw = localStorage.getItem(LS_KEY);
       if (raw) {
         var v = JSON.parse(raw);
-        ["start", "end", "checkStart", "checkEnd", "m", "n", "minRuns", "minBand",
+        ["start", "end", "checkStart", "checkEnd",
          "source", "load", "algorithm", "startDate", "endDate", "checkStartDate", "checkEndDate"].forEach(function (k) {
           if (v[k] !== undefined && v[k] !== null && v[k] !== "") s[k] = v[k];
         });
@@ -156,9 +156,9 @@
     var q;
     try { q = new URLSearchParams(global.location.search); } catch (e) { return out; }
     var s = state.settings || loadStored();
-    ["start", "end", "checkStart", "checkEnd", "m", "n", "minRuns", "minBand"].forEach(function (k) {
+    ["start", "end", "checkStart", "checkEnd"].forEach(function (k) {
       if (q.get(k) !== null && q.get(k) !== "") {
-        var isInt = ["start", "end", "checkStart", "checkEnd", "m", "minRuns"].indexOf(k) >= 0;
+        var isInt = ["start", "end", "checkStart", "checkEnd"].indexOf(k) >= 0;
         s[k] = isInt ? parseInt(q.get(k), 10) : parseFloat(q.get(k));
       }
     });
@@ -191,10 +191,6 @@
       s.end = Math.round(num("#endRun", s.end));
       s.checkStart = Math.round(num("#checkStartRun", s.checkStart));
       s.checkEnd = Math.round(num("#checkEndRun", s.checkEnd));
-      s.m = Math.max(1, Math.round(num("#cfgM", s.m)));
-      s.n = num("#cfgN", s.n);
-      s.minRuns = Math.max(1, Math.round(num("#cfgMinRuns", s.minRuns)));
-      s.minBand = Math.max(0, num("#cfgBand", s.minBand));
       var algoEl = $("#algoSelect");
       if (algoEl) s.algorithm = algoEl.value || ALGO_DEFAULT;
       $$("#pkgList input[data-pkg]").forEach(function (b) { s.packages[b.getAttribute("data-pkg")] = b.checked; });
@@ -219,10 +215,6 @@
     if ($("#checkEndRun")) $("#checkEndRun").value = s.checkEnd;
     if ($("#checkStartDate")) $("#checkStartDate").value = s.checkStartDate;
     if ($("#checkEndDate")) $("#checkEndDate").value = s.checkEndDate;
-    if ($("#cfgM")) $("#cfgM").value = s.m;
-    if ($("#cfgN")) $("#cfgN").value = s.n;
-    if ($("#cfgMinRuns")) $("#cfgMinRuns").value = s.minRuns;
-    if ($("#cfgBand")) $("#cfgBand").value = s.minBand;
     var algoEl = $("#algoSelect");
     if (algoEl) algoEl.value = s.algorithm || ALGO_DEFAULT;
     $$("#pkgList input[data-pkg]").forEach(function (b) {
@@ -264,7 +256,15 @@
 
   function configFrom(s) {
     var c = CORE.defaultConfig();
-    c.m = s.m; c.n = s.n; c.minRuns = s.minRuns; c.minRelBand = s.minBand;
+    /* Algorithm parameters belong to the exported Parameter.txt snapshot,
+       never to browser settings, localStorage or URL overrides. */
+    var ds = state.dataset;
+    var p = ds && (ds.params || (ds.manifest && ds.manifest.params));
+    if (p) {
+      ["m", "n", "minRuns", "minRelBand"].forEach(function (key) {
+        if (typeof p[key] === "number" && isFinite(p[key])) c[key] = p[key];
+      });
+    }
     c.algorithm = s.algorithm || ALGO_DEFAULT;
     c.enabled = {};
     CORE.QUANTITIES.forEach(function (q) { c.enabled[q.id] = !!s.packages[q.family]; });
@@ -279,10 +279,6 @@
     q.set("end", s.end);
     q.set("checkStart", s.checkStart);
     q.set("checkEnd", s.checkEnd);
-    q.set("m", s.m);
-    q.set("n", s.n);
-    q.set("minruns", s.minRuns);
-    q.set("band", s.minBand);
     q.set("algorithm", s.algorithm || ALGO_DEFAULT);
     var pkg = Object.keys(s.packages || {}).filter(function (k) { return s.packages[k]; });
     if (pkg.length && pkg.length < 2) q.set("pkg", pkg.join(","));
@@ -542,6 +538,7 @@
       };
       return state.analysis;
     }
+    state.dataset = ds;
     var cfg = configFrom(s);
     var t0 = (global.performance && performance.now) ? performance.now() : Date.now();
     var res = CORE.analyzeDataset(ds, cfg);

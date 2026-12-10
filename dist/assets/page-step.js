@@ -216,7 +216,7 @@
   function bind() {
     $("#runBtn").onclick = run;
     var t = APP.debounce(run, 550);
-    ["#startRun", "#endRun", "#checkStartRun", "#checkEndRun", "#cfgM", "#cfgN", "#cfgMinRuns", "#cfgBand"].forEach(function (sel) {
+    ["#startRun", "#endRun", "#checkStartRun", "#checkEndRun"].forEach(function (sel) {
       var el = $(sel); if (el) el.addEventListener("change", t);
     });
     var algoEl = $("#algoSelect");

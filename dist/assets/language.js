@@ -23,6 +23,7 @@
   if (!english) return;
 
   var phrases = {
+    "参数请在线下 Parameter.txt 中修改，重新检查并导出后生效。":"Edit parameters offline in Parameter.txt, then rerun checks and export the dataset to apply them.",
     "上一张":"Previous plot", "下一张":"Next plot", "选择趋势图":"Select a plot",
     "欢迎使用 BESIII MDC 数据质量检查台":"Welcome to the BESIII MDC Data Quality Desk",
     "初次使用可直接打开":"To get started, open ",

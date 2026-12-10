@@ -13,34 +13,18 @@
   }
 
   function hubCommand(ds, s) {
-    var pkg = null;
-    if (s.packages) {
-      if (s.packages.calib && !s.packages.noise) pkg = "oldcal";
-      else if (!s.packages.calib && s.packages.noise) pkg = "noise";
-    }
-    /* 检查区间覆盖到的真实日期（manifest.dates 反查，去重排序） */
     var dm = (ds && ds.manifest && ds.manifest.dates) || {};
-    var seen = {}, dates = [];
+    var dates = [];
     (ds.runs || []).forEach(function (r) {
-      if (r >= s.checkStart && r <= s.checkEnd) {
-        var d = dm[String(r)];
-        if (d && !seen[d]) { seen[d] = 1; dates.push(d); }
-      }
+      var date = dm[String(r)];
+      if (r >= s.checkStart && r <= s.checkEnd && date && dates.indexOf(date) < 0) dates.push(date);
     });
-    if (!dates.length && s.checkStartDate) dates = [String(s.checkStartDate)];
-    var params = { m: s.m, n: s.n, min_runs: s.minRuns, min_rel_band: s.minBand };
+    if (!dates.length && s.checkStartDate) dates.push(String(s.checkStartDate));
     var parts = ["checkhub", "batch", "create"];
-    if (pkg) parts.push("--pkg", pkg);
+    if (s.packages.calib && !s.packages.noise) parts.push("--pkg", "oldcal");
+    else if (!s.packages.calib && s.packages.noise) parts.push("--pkg", "noise");
     parts.push("--dates");
-    (dates.length ? dates : ["YYMMDD"]).forEach(function (d) { parts.push(d); });
-    parts.push("--params", "'" + JSON.stringify(params) + "'");
-    return parts.join(" ");
-  }
-
-  function updateHubCmd(ds, s) {
-    var el = $("#hubCmd");
-    if (!el) return;
-    el.value = hubCommand(ds, s);
+    return parts.concat(dates.length ? dates.sort() : ["YYMMDD"]).join(" ");
   }
 
   function updateChrome(ds, s) {
@@ -60,7 +44,7 @@
       note = bits.join("　·　");
     }
     $("#datasetNote").innerHTML = note;
-    updateHubCmd(ds, s);
+    if ($("#hubCmd")) $("#hubCmd").value = hubCommand(ds, s);
   }
 
   function setLoading(text) {
@@ -124,7 +108,7 @@
       catch (e) { APP.toast("复制失败，请手动选择这行命令"); }
     };
     var t = APP.debounce(run, 500);
-    ["#startRun", "#endRun", "#checkStartRun", "#checkEndRun", "#cfgM", "#cfgN", "#cfgMinRuns", "#cfgBand"].forEach(function (sel) {
+    ["#startRun", "#endRun", "#checkStartRun", "#checkEndRun"].forEach(function (sel) {
       var el = $(sel); if (el) el.addEventListener("change", t);
     });
     var algoEl = $("#algoSelect");
